@@ -148,3 +148,51 @@ describe('plan vs actual ledger', () => {
     expect(shortMoney(270000)).toBe('+270k')
   })
 })
+
+import { planPeriod, dayMap } from './calc'
+describe('payment periods + partial remainder', () => {
+  const deal = { ...corolla, start_date: '2026-02-01', day_price: 11000 }
+  const rec = (list: PaymentRow[], kind: PayKind, amount: number, paid_on: string, override?: { from?: string; days?: number }) => {
+    const s = summarize(deal, list, [], paid_on)
+    const pl = planPeriod(deal, list, kind, amount, s.remaining, override)!
+    list.push({ paid_on, kind, periods: 1, amount, currency: 'AMD', amount_deal: amount, principal: pl.principal, income: pl.income,
+      days_covered: pl.days, period_from: pl.from, period_to: pl.to, partial_amount: pl.partial, credit_used: pl.credit })
+    return pl
+  }
+  it('120,000 at 11,000/day on 1 Feb -> 1..10 Feb paid, 10,000 sits on 11 Feb', () => {
+    const l: PaymentRow[] = []
+    const pl = rec(l, 'day', 120000, '2026-02-01')
+    expect([pl.from, pl.to, pl.days, pl.partial, pl.partialFrom]).toEqual(['2026-02-01', '2026-02-10', 10, 10000, '2026-02-11'])
+    const m = dayMap(deal, l)
+    expect(m.firstGap).toBe(10)
+    expect(Math.round(m.money[10])).toBe(10000)
+    expect(summarize(deal, l, [], '2026-02-05').paidUntil).toBe('2026-02-11')
+  })
+  it('next 11,000 completes 11 Feb using the 10,000 credit and leaves 10,000 on 12 Feb', () => {
+    const l: PaymentRow[] = []
+    rec(l, 'day', 120000, '2026-02-01')
+    const pl = rec(l, 'day', 11000, '2026-02-11')
+    expect([pl.from, pl.to, pl.credit, pl.partial, pl.partialFrom]).toEqual(['2026-02-11', '2026-02-11', 10000, 10000, '2026-02-12'])
+    // principal over both payments = 11 full days x 4,333.33 + partial share; never double counted
+    const totalPrin = l.reduce((a, p) => a + p.principal, 0)
+    expect(Math.round(totalPrin)).toBe(Math.round(130000 / 30 * 11 + 10000 * (130000 / 30) / 11000))
+  })
+  it('120,000 at 10,000/day -> 12 full days, no partial', () => {
+    const l: PaymentRow[] = []
+    const d10 = { ...deal, day_price: 10000 }
+    const p2 = planPeriod(d10, l, 'day', 120000, 3900000)!
+    expect([p2.days, p2.to, p2.partial, p2.principal]).toEqual([12, '2026-02-12', 0, 52000])
+  })
+  it('late buyer: period starts at first unpaid day, not payment date', () => {
+    const l: PaymentRow[] = []
+    rec(l, 'month', 270000, '2026-02-01') // 1 Feb .. 2 Mar
+    const pl = rec(l, 'month', 270000, '2026-03-20')
+    expect([pl.from, pl.to]).toEqual(['2026-03-03', '2026-04-01'])
+  })
+  it('dates changed by hand are kept', () => {
+    const l: PaymentRow[] = []
+    const pl = rec(l, 'week', 67000, '2026-02-01', { from: '2026-02-05', days: 7 })
+    expect([pl.from, pl.to, pl.partial]).toEqual(['2026-02-05', '2026-02-11', 0])
+    expect(dayMap(deal, l).firstGap).toBe(0) // 1-4 Feb still unpaid
+  })
+})

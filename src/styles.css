@@ -186,3 +186,6 @@ tr.days-row td { background: #f6f8fd; padding: 8px 8px 12px; }
 .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 1px solid var(--line); }
 .legend i.d-paid { background: var(--okbg); } .legend i.d-late { background: var(--badbg); } .legend i.d-today { background: var(--warnbg); border-color: var(--warn); } .legend i.d-future { background: #fff; }
 .ledger-top .lt-row span { flex: 1; } .ledger-top .lt-row b { flex: none; text-align: right; }
+.dc.d-part { background: var(--warnbg); border-color: #f0d7a6; }
+.dc.d-part .dv { color: var(--warn); }
+.legend i.d-part { background: var(--warnbg); }

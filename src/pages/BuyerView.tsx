@@ -4,7 +4,7 @@ import { summarize, ledger, money } from '../calc'
 import { useLang } from '../i18n'
 import { LangSwitch } from '../App'
 import { StatusBadge, Progress, fmtDate } from '../components/ui'
-import { OwedCard } from './DealPage'
+import { OwedCard, periodText } from './DealPage'
 import { ScheduleView } from '../components/Schedule'
 
 export default function BuyerView({ token }: { token: string }) {
@@ -76,7 +76,7 @@ export default function BuyerView({ token }: { token: string }) {
           {v.payments.length === 0 && <div className="li mute">{t.noPayments}</div>}
           {[...v.payments].reverse().map((p, i) => (
             <div className="li" key={i}>
-              <div className="m"><b>{kindLabel(p.kind)}{p.periods > 1 && ['day', 'week', 'month'].includes(p.kind) ? ` ×${p.periods}` : ''}</b><div className="s">{fmtDate(p.paid_on, lang)}</div></div>
+              <div className="m"><b>{kindLabel(p.kind)}{p.periods > 1 && ['day', 'week', 'month'].includes(p.kind) ? ` ×${p.periods}` : ''}</b><div className="s">{fmtDate(p.paid_on, lang)}</div>{p.period_from && <div className="s">{periodText(p, cur, lang, t)}</div>}</div>
               <div className="a"><b className="num">{money(p.amount, p.currency)}</b>{p.days_covered ? <div className="s">{t.daysN(p.days_covered)}</div> : null}</div>
             </div>
           ))}

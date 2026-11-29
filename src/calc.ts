@@ -36,6 +36,10 @@ export interface PaymentRow {
   principal: number
   income: number
   days_covered: number
+  period_from?: string | null // first day this payment pays for (inclusive)
+  period_to?: string | null // last fully paid day (inclusive); null = only a partial
+  partial_amount?: number // money left over, sitting on the next unit (day/week/month) after period_to
+  credit_used?: number // earlier partial money this payment completed
 }
 
 export interface PenaltyRow {
@@ -128,14 +132,117 @@ export interface Summary {
   plannedEnd: string
 }
 
+export const UNIT_DAYS: Record<string, number> = { day: 1, week: 7, month: 30 }
+const periodic = (k: string) => k === 'day' || k === 'week' || k === 'month'
+
+export interface DayMap {
+  covered: boolean[] // day i (from start) fully paid
+  money: number[] // money attributed to day i
+  firstGap: number // index of the first day not fully paid
+  count: number // number of fully paid days
+}
+
+/** Which days are paid and how much money sits on each day. */
+export function dayMap(d: DealTerms, pays: PaymentRow[]): DayMap {
+  const covered: boolean[] = []
+  const money: number[] = []
+  const add = (i: number, v: number) => { if (i >= 0) money[i] = (money[i] || 0) + v }
+  let cursor = 0
+  for (const p of pays) {
+    if (!periodic(p.kind)) continue
+    const u = UNIT_DAYS[p.kind]
+    const partial = num(p.partial_amount)
+    let partStart: number
+    if (p.period_from) {
+      const s0 = daysBetween(d.start_date, p.period_from)
+      const e0 = p.period_to ? daysBetween(d.start_date, p.period_to) : s0 - 1
+      const days = e0 - s0 + 1
+      if (days > 0) {
+        const each = (num(p.amount_deal) - partial) / days
+        for (let i = s0; i <= e0; i++) { if (i >= 0) covered[i] = true; add(i, each) }
+      }
+      partStart = e0 + 1
+      cursor = Math.max(cursor, e0 + 1)
+    } else {
+      // older rows without dates: fill days in order
+      const days = num(p.days_covered)
+      const each = days ? (num(p.amount_deal) - partial) / days : 0
+      for (let k = 0; k < days; k++) { covered[cursor + k] = true; add(cursor + k, each) }
+      cursor += days
+      partStart = cursor
+    }
+    if (partial > 0) for (let k = 0; k < u; k++) add(partStart + k, partial / u)
+  }
+  let firstGap = 0
+  while (covered[firstGap]) firstGap++
+  return { covered, money, firstGap, count: covered.filter(Boolean).length }
+}
+
+/** Price of one unit of a payment kind. */
+export const unitPrice = (d: DealTerms, kind: PayKind) =>
+  kind === 'day' ? num(d.day_price) : kind === 'week' ? num(d.week_price) : kind === 'month' ? num(d.month_price) : 0
+
+export interface PeriodPlan {
+  from: string
+  to: string | null
+  days: number
+  units: number
+  partial: number // left over -> sits on the next unit
+  partialFrom: string | null
+  partialTo: string | null
+  credit: number // earlier partial money completed by this payment
+  principal: number
+  income: number
+}
+
+/**
+ * Work out what a day/week/month payment pays for.
+ * Starts at the first unpaid day (= payment date when the buyer is on time),
+ * counts how many whole units the money buys (using any earlier partial on that unit),
+ * and keeps the remainder as a partial on the next unit.
+ * Pass `from`/`days` to override the dates by hand.
+ */
+export function planPeriod(d: DealTerms, pays: PaymentRow[], kind: PayKind, amountDeal: number, remainingBefore: number,
+  override?: { from?: string; days?: number }): PeriodPlan | null {
+  if (!periodic(kind)) return null
+  const P = unitPrice(d, kind)
+  const u = UNIT_DAYS[kind]
+  const map = dayMap(d, pays)
+  const autoFrom = addDays(d.start_date, map.firstGap)
+  const from = override?.from || autoFrom
+  const fromIdx = daysBetween(d.start_date, from)
+  // partial money already waiting on the unit that starts at `from` (same kind only)
+  let credit = 0
+  for (const p of pays) {
+    if (p.kind !== kind || !num(p.partial_amount)) continue
+    const ps = p.period_from ? (p.period_to ? daysBetween(d.start_date, p.period_to) + 1 : daysBetween(d.start_date, p.period_from)) : -1
+    if (ps === fromIdx) credit += num(p.partial_amount)
+  }
+  credit = r2(credit)
+  let units: number
+  if (override?.days != null) units = override.days / u
+  else units = P > 0 ? Math.floor((amountDeal + credit + 0.005) / P) : 0
+  const days = Math.max(0, Math.round(units * u))
+  const partial = P > 0 ? r2(Math.max(0, amountDeal + credit - units * P)) : 0
+  const to = days > 0 ? addDays(from, days - 1) : null
+  const partialFrom = partial > 0 ? addDays(from, days) : null
+  const partialTo = partial > 0 ? addDays(from, days + u - 1) : null
+  const ratio = P > 0 ? (num(d.month_principal) * u / 30) / P : 0
+  let principal = kind === 'month' && Number.isInteger(units) ? num(d.month_principal) * units : (num(d.month_principal) * days) / 30
+  principal += (partial - credit) * ratio
+  principal = r2(Math.max(0, Math.min(principal, amountDeal, Math.max(0, remainingBefore))))
+  return { from, to, days, units, partial, partialFrom, partialTo, credit, principal, income: r2(amountDeal - principal) }
+}
+
 export function summarize(d: DealTerms, pays: PaymentRow[], pens: PenaltyRow[], today = todayISO()): Summary {
   const totalPaid = r2(pays.reduce((s, p) => s + num(p.amount_deal), 0))
   const principalPaid = r2(pays.reduce((s, p) => s + num(p.principal), 0))
   const income = r2(pays.reduce((s, p) => s + num(p.income), 0))
-  const daysCovered = pays.reduce((s, p) => s + num(p.days_covered), 0)
+  const map = dayMap(d, pays)
+  const daysCovered = map.count
   const remaining = r2(Math.max(0, num(d.buyout_price) - principalPaid))
   const progress = num(d.buyout_price) > 0 ? Math.min(1, principalPaid / num(d.buyout_price)) : 0
-  const paidUntil = addDays(d.start_date, daysCovered)
+  const paidUntil = addDays(d.start_date, map.firstGap)
   const penaltiesTotal = r2(pens.filter(p => !p.waived).reduce((s, p) => s + num(p.amount), 0))
   const penaltiesPaid = r2(pays.filter(p => p.kind === 'penalty').reduce((s, p) => s + num(p.amount_deal), 0))
   const penaltiesDue = r2(Math.max(0, penaltiesTotal - penaltiesPaid))
@@ -176,13 +283,15 @@ export interface PeriodRow {
 }
 
 /** Month-by-month plan (30-day periods from the start date). */
-export function schedule(d: DealTerms, daysCovered: number, today = todayISO()): PeriodRow[] {
+export function schedule(d: DealTerms, daysCovered: number | boolean[], today = todayISO()): PeriodRow[] {
+  const isCov = (i: number) => (typeof daysCovered === 'number' ? i < daysCovered : !!daysCovered[i])
   const s = summarize(d, [], [], today)
   const rows: PeriodRow[] = []
   for (let n = 1; n <= s.totalMonths; n++) {
     const from = addDays(d.start_date, 30 * (n - 1))
     const to = addDays(d.start_date, 30 * n - 1)
-    const covered = Math.max(0, Math.min(30, daysCovered - 30 * (n - 1)))
+    let covered = 0
+    for (let k = 0; k < 30; k++) if (isCov(30 * (n - 1) + k)) covered++
     let state: PeriodRow['state']
     if (covered >= 30) state = 'paid'
     else if (covered > 0) state = today > to ? 'late' : 'partial'
@@ -218,7 +327,7 @@ export interface DayCell {
   plan: number // should be collected for this day
   paid: number // collected for this day (payment spread over the days it covers)
   diff: number // paid - plan for covered days, -plan for past unpaid days, 0 for future
-  state: 'paid' | 'today' | 'late' | 'future'
+  state: 'paid' | 'part' | 'today' | 'late' | 'future'
 }
 
 export interface MonthLedger extends PeriodRow {
@@ -241,33 +350,25 @@ export interface Ledger {
 
 export function ledger(d: DealTerms, pays: PaymentRow[], today = todayISO()): Ledger {
   const rate = dayRate(d)
-  const sum = summarize(d, pays, [], today)
-  const periods = schedule(d, sum.daysCovered, today)
+  const map = dayMap(d, pays)
+  const periods = schedule(d, map.covered, today)
   const totalDays = periods.length * 30
-  // spread each day/week/month payment over the days it covers, in order
-  const perDay = new Array<number>(Math.max(totalDays, sum.daysCovered)).fill(0)
-  let cursor = 0
-  for (const p of pays) {
-    const days = num(p.days_covered)
-    if (!days) continue
-    const each = num(p.amount_deal) / days
-    for (let k = 0; k < days; k++) perDay[cursor + k] = (perDay[cursor + k] || 0) + each
-    cursor += days
-  }
+  const perDay = map.money
   const elapsed = Math.max(0, Math.min(totalDays, daysBetween(d.start_date, today) + 1)) // days up to and incl. today
   const months: MonthLedger[] = periods.map(per => {
     const days: DayCell[] = []
     for (let k = 0; k < 30; k++) {
       const i = (per.n - 1) * 30 + k
       const date = addDays(d.start_date, i)
-      const covered = i < sum.daysCovered
+      const covered = !!map.covered[i]
       const paid = r2(perDay[i] || 0)
       let state: DayCell['state']
       if (covered) state = 'paid'
+      else if (paid > 0) state = 'part'
       else if (date < today) state = 'late'
       else if (date === today) state = 'today'
       else state = 'future'
-      const diff = covered ? r2(paid - rate) : state === 'late' || state === 'today' ? -r2(rate) : 0
+      const diff = covered ? r2(paid - rate) : state === 'part' ? (date <= today ? r2(paid - rate) : 0) : state === 'late' || state === 'today' ? -r2(rate) : 0
       days.push({ i, date, plan: r2(rate), paid, diff, state })
     }
     const plan = r2(rate * 30)
@@ -281,7 +382,7 @@ export function ledger(d: DealTerms, pays: PaymentRow[], today = todayISO()): Le
   const paidToDate = r2(pays.filter(p => p.kind !== 'penalty').reduce((a, p) => a + num(p.amount_deal), 0))
   return {
     months, planToDate, paidToDate, diffToDate: r2(paidToDate - planToDate), downPlan, downPaid,
-    daysPaid: Math.min(sum.daysCovered, totalDays), daysLeft: Math.max(0, totalDays - sum.daysCovered),
+    daysPaid: Math.min(map.count, totalDays), daysLeft: Math.max(0, totalDays - map.count),
   }
 }
 

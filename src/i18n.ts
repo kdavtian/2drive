@@ -139,6 +139,15 @@ const en = {
   tapMonth: 'Tap a month to see every day',
   d_paid: 'Paid', d_late: 'Unpaid', d_today: 'Today', d_future: 'Upcoming',
   perDay: (x: string) => `Plan per day: ${x}`,
+  payDate: 'Payment date',
+  paysFor: 'Pays for',
+  periodFrom: 'From',
+  periodTo: 'To',
+  auto: 'Auto',
+  noFullDay: 'Not a full period yet',
+  creditUsed: (x: string) => `uses earlier ${x}`,
+  partialOn: (x: string, day: string) => `${x} toward ${day}`,
+  d_part: 'Part paid',
 }
 
 type Dict = typeof en
@@ -280,6 +289,15 @@ const hy: Dict = {
   tapMonth: 'Սեղմեք ամսվա վրա՝ ամեն օրը տեսնելու համար',
   d_paid: 'Վճարված', d_late: 'Չվճարված', d_today: 'Այսօր', d_future: 'Առաջիկա',
   perDay: (x: string) => `Պլան օրական՝ ${x}`,
+  payDate: 'Վճարման ամսաթիվ',
+  paysFor: 'Վճարում է՝',
+  periodFrom: 'Սկսած',
+  periodTo: 'Մինչև',
+  auto: 'Ավտոմատ',
+  noFullDay: 'Դեռ ամբողջ ժամանակահատված չէ',
+  creditUsed: (x: string) => `օգտագործում է նախորդ ${x}`,
+  partialOn: (x: string, day: string) => `${x}՝ ${day}-ի հաշվին`,
+  d_part: 'Մասնակի',
 }
 
 const dicts: Record<Lang, Dict> = { en, hy }

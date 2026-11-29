@@ -57,12 +57,12 @@ export function ScheduleView({ l, cur }: { l: Ledger; cur: Currency }) {
                       {m.days.map(dc => (
                         <div key={dc.i} className={'dc d-' + dc.state}>
                           <span className="dd">{fmtShort(dc.date).slice(0, 5)}</span>
-                          <span className="dv num">{dc.state === 'future' ? '' : dc.state === 'paid' && Math.abs(dc.diff) < 1 ? '✓' : shortMoney(dc.diff)}</span>
+                          <span className="dv num">{dc.state === 'future' ? '' : dc.state === 'part' ? shortMoney(dc.paid).replace('+', '') : dc.state === 'paid' && Math.abs(dc.diff) < 1 ? '✓' : shortMoney(dc.diff)}</span>
                         </div>
                       ))}
                     </div>
                     <div className="legend small">
-                      <span><i className="d-paid" />{t.d_paid}</span><span><i className="d-late" />{t.d_late}</span>
+                      <span><i className="d-paid" />{t.d_paid}</span><span><i className="d-part" />{t.d_part}</span><span><i className="d-late" />{t.d_late}</span>
                       <span><i className="d-today" />{t.d_today}</span><span><i className="d-future" />{t.d_future}</span>
                     </div>
                     <div className="small mute" style={{ marginTop: 4 }}>{t.leftAfter}: <b className="num">{money(m.principalAfter, cur)}</b></div>

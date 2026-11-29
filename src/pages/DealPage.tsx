@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { sb, loadDeal, Deal, newToken } from '../supabase'
-import { summarize, ledger, splitPayment, suggestedAmount, toDealCurrency, money, todayISO, PayKind, Currency, Summary, cheapestCatchUp } from '../calc'
+import { addDays, summarize, ledger, splitPayment, planPeriod, daysBetween, suggestedAmount, toDealCurrency, money, todayISO, PayKind, Currency, Summary, cheapestCatchUp } from '../calc'
 import { useLang } from '../i18n'
 import { ScheduleView } from '../components/Schedule'
-import { TopBar, StatusBadge, Progress, Sheet, DeleteBtn, fmtDate, telHref, waHref } from '../components/ui'
+import { TopBar, StatusBadge, Progress, Sheet, DeleteBtn, fmtDate, fmtShort, telHref, waHref } from '../components/ui'
 import { go } from '../App'
 
 type Tab = 'pay' | 'pen' | 'sch' | 'info'
@@ -88,6 +88,7 @@ export default function DealPage({ id }: { id: string }) {
                 <div className="m">
                   <b>{kindLabel(p.kind)}{p.periods > 1 && ['day', 'week', 'month'].includes(p.kind) ? ` ×${p.periods}` : ''}</b>
                   <div className="s">{fmtDate(p.paid_on, lang)}{p.note ? ' · ' + p.note : ''}</div>
+                  {p.period_from && <div className="s">{periodText(p, d.currency, lang, t)}</div>}
                 </div>
                 <div className="a">
                   <b className="num">{money(p.amount, p.currency)}</b>
@@ -146,6 +147,16 @@ export default function DealPage({ id }: { id: string }) {
   )
 }
 
+export function periodText(p: { period_from?: string | null; period_to?: string | null; partial_amount?: number; kind: string }, cur: Currency, lang: string, t: any) {
+  const parts: string[] = []
+  if (p.period_from && p.period_to) parts.push(p.period_from === p.period_to ? fmtShort(p.period_from) : `${fmtShort(p.period_from)} – ${fmtShort(p.period_to)}`)
+  if (Number(p.partial_amount) > 0 && p.period_from) {
+    const at = p.period_to ? addDays(p.period_to, 1) : p.period_from
+    parts.push(t.partialOn(money(Number(p.partial_amount), cur), fmtDate(at, lang)))
+  }
+  return '🗓 ' + parts.join(' · ')
+}
+
 export function OwedCard({ d, s }: { d: Pick<Deal, 'currency' | 'day_price' | 'week_price' | 'month_price'>; s: Summary }) {
   const [t] = useLang()
   if (s.status !== 'late' && s.status !== 'due' && s.penaltiesDue <= 0) return null
@@ -200,7 +211,7 @@ function Info({ d, s }: { d: Deal; s: Summary }) {
 }
 
 function PaymentSheet({ d, s, onClose, onSaved }: { d: Deal; s: Summary; onClose: () => void; onSaved: () => void }) {
-  const [t] = useLang()
+  const [t, lang] = useLang()
   const firstKind: PayKind = d.payments.length === 0 && Number(d.down_payment) > 0 ? 'down' : d.month_price ? 'month' : d.week_price ? 'week' : 'day'
   const [kind, setKind] = useState<PayKind>(firstKind)
   const [periods, setPeriods] = useState(1)
@@ -210,33 +221,41 @@ function PaymentSheet({ d, s, onClose, onSaved }: { d: Deal; s: Summary; onClose
   const [note, setNote] = useState('')
   const [amount, setAmount] = useState('')
   const [touched, setTouched] = useState(false)
+  const [ovFrom, setOvFrom] = useState('')
+  const [ovTo, setOvTo] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
+  const isPeriodic = kind === 'day' || kind === 'week' || kind === 'month'
   const fxN = Number(fx.replace(',', '.')) || null
   const sugDeal = suggestedAmount(d, kind, periods, s.remaining, s.penaltiesDue)
-  // show suggestion in the payment currency
   const sug = payCur === d.currency ? sugDeal : fxN ? (payCur === 'USD' ? sugDeal / fxN : sugDeal * fxN) : 0
   useEffect(() => { if (!touched) setAmount(sug ? String(Math.round(sug * 100) / 100) : '') }, [sug, touched])
 
   const amt = Number(amount.replace(/[\s,]/g, '')) || 0
-  let preview: ReturnType<typeof splitPayment> | null = null
   let amtDeal = 0
-  try {
-    amtDeal = toDealCurrency(amt, payCur, d.currency, fxN)
-    preview = splitPayment(d, kind, periods, amtDeal, s.remaining)
-  } catch { preview = null }
+  let convOk = true
+  try { amtDeal = toDealCurrency(amt, payCur, d.currency, fxN) } catch { convOk = false }
+
+  // period: automatic, unless changed by hand
+  const override = (ovFrom || ovTo) ? {
+    from: ovFrom || undefined,
+    days: ovTo ? Math.max(0, daysBetween(ovFrom || planPeriod(d, d.payments, kind, amtDeal, s.remaining)?.from || date, ovTo) + 1) : undefined,
+  } : undefined
+  const plan = isPeriodic && convOk && amt > 0 ? planPeriod(d, d.payments, kind, amtDeal, s.remaining, override) : null
+  const simple = !isPeriodic && convOk && amt > 0 ? splitPayment(d, kind, 1, amtDeal, s.remaining) : null
+  const resetPeriod = () => { setOvFrom(''); setOvTo('') }
 
   async function save() {
     if (!amt) return
     if (payCur !== d.currency && !fxN) { setErr(t.fxNeeded); return }
     setBusy(true); setErr('')
-    const sp = splitPayment(d, kind, periods, amtDeal, s.remaining)
-    const { error } = await sb.from('td_payments').insert({
-      deal_id: d.id, paid_on: date, kind, periods: ['day', 'week', 'month'].includes(kind) ? periods : 1,
-      amount: amt, currency: payCur, fx_rate: payCur !== d.currency ? fxN : null, amount_deal: amtDeal,
-      principal: sp.principal, income: sp.income, days_covered: sp.days, note: note.trim() || null,
-    })
+    const base = { deal_id: d.id, paid_on: date, kind, amount: amt, currency: payCur, fx_rate: payCur !== d.currency ? fxN : null, amount_deal: amtDeal, note: note.trim() || null }
+    const row = plan
+      ? { ...base, periods: Math.max(0, Math.round(plan.units)), principal: plan.principal, income: plan.income, days_covered: plan.days,
+          period_from: plan.from, period_to: plan.to, partial_amount: plan.partial, credit_used: plan.credit }
+      : { ...base, periods: 1, principal: simple!.principal, income: simple!.income, days_covered: 0 }
+    const { error } = await sb.from('td_payments').insert(row)
     setBusy(false)
     if (error) setErr(error.message); else onSaved()
   }
@@ -246,31 +265,49 @@ function PaymentSheet({ d, s, onClose, onSaved }: { d: Deal; s: Summary; onClose
     <Sheet title={t.addPayment} onClose={onClose}>
       <div className="stack">
         <div className="seg">
-          {kinds.map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => { setKind(k); setPeriods(1); setTouched(false) }}>{(t as any)['k_' + k]}</button>)}
+          {kinds.map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => { setKind(k); setPeriods(1); setTouched(false); resetPeriod() }}>{(t as any)['k_' + k]}</button>)}
         </div>
-        {['day', 'week', 'month'].includes(kind) && (
+        {isPeriodic && (
           <div className="seg" aria-label={t.count}>
-            {(kind === 'day' ? [1, 2, 3, 5, 7] : kind === 'week' ? [1, 2, 3, 4] : [1, 2, 3, 6]).map(n => (
-              <button key={n} className={periods === n ? 'on' : ''} onClick={() => { setPeriods(n); setTouched(false) }}>×{n}</button>
+            {(kind === 'day' ? [1, 2, 3, 5, 7, 10] : kind === 'week' ? [1, 2, 3, 4] : [1, 2, 3, 6]).map(n => (
+              <button key={n} className={periods === n && !touched ? 'on' : ''} onClick={() => { setPeriods(n); setTouched(false); resetPeriod() }}>×{n}</button>
             ))}
           </div>
         )}
         <div className="grid">
           <label className="f full"><span>{t.amount}</span>
-            <input className="in num" inputMode="decimal" style={{ fontSize: 22, fontWeight: 800 }} value={amount} onChange={e => { setAmount(e.target.value); setTouched(true) }} />
+            <input className="in num" inputMode="decimal" style={{ fontSize: 22, fontWeight: 800 }} value={amount} onChange={e => { setAmount(e.target.value); setTouched(true); setOvTo('') }} />
           </label>
           <div className="full seg">{(['AMD', 'USD'] as const).map(c => <button key={c} className={payCur === c ? 'on' : ''} onClick={() => { setPayCur(c); setTouched(false) }}>{c === 'AMD' ? '֏ AMD' : '$ USD'}</button>)}</div>
           {payCur !== d.currency && (
             <label className="f full"><span>{t.fxRate}</span><input className="in" inputMode="decimal" value={fx} onChange={e => setFx(e.target.value)} placeholder="386.50" /></label>
           )}
-          <label className="f"><span>{t.date}</span><input className="in" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+          <label className="f"><span>{t.payDate}</span><input className="in" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
           <label className="f"><span>{t.note}</span><input className="in" value={note} onChange={e => setNote(e.target.value)} /></label>
         </div>
-        {preview && amt > 0 && (
+
+        {plan && (
+          <section className="card stack" style={{ padding: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <b>{t.paysFor}</b>
+              {(ovFrom || ovTo) && <button className="btn btn-g" style={{ minHeight: 34, padding: '4px 10px' }} onClick={resetPeriod}>{t.auto}</button>}
+            </div>
+            <div className="grid">
+              <label className="f"><span>{t.periodFrom}</span><input className="in" type="date" value={plan.from} onChange={e => setOvFrom(e.target.value)} /></label>
+              <label className="f"><span>{t.periodTo}</span><input className="in" type="date" value={plan.to ?? ''} min={plan.from} onChange={e => setOvTo(e.target.value)} /></label>
+            </div>
+            <div className="small">
+              {plan.days > 0 ? <b>{t.daysN(plan.days)}</b> : <b>{t.noFullDay}</b>}
+              {plan.credit > 0 && <> · {t.creditUsed(money(plan.credit, d.currency))}</>}
+              {plan.partial > 0 && plan.partialFrom && <> · <span style={{ color: 'var(--warn)' }}>{t.partialOn(money(plan.partial, d.currency), fmtDate(plan.partialFrom, lang))}</span></>}
+            </div>
+          </section>
+        )}
+
+        {(plan || simple) && (
           <div className="hint">
-            {t.principal}: <b>{money(preview.principal, d.currency)}</b> · {t.income_word}: <b>{money(preview.income, d.currency)}</b>
-            {preview.days ? <> · {t.covers}: <b>{t.daysN(preview.days)}</b></> : null}
-            {payCur !== d.currency && <> · = {money(amtDeal, d.currency)}</>}
+            {t.principal}: <b>{money((plan ?? simple)!.principal, d.currency)}</b> · {t.income_word}: <b>{money((plan ?? simple)!.income, d.currency)}</b>
+            {payCur !== d.currency && <> · = <b>{money(amtDeal, d.currency)}</b></>}
           </div>
         )}
         {err && <div className="errbox">{err}</div>}

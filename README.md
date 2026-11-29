@@ -8,7 +8,8 @@ Car installments manager (PWA). Buy cars, sell them on daily / weekly / monthly 
 - Down payment and buyout payments are 100% principal.
 - Remaining buyout = buyout price − all principal paid (down payment included).
 - Penalties are set by hand per deal, can be waived, and are 100% income when paid.
-- "Paid up to" = start date + days covered by all day/week/month payments. Late = paid-up-to is before today.
+- Each day/week/month payment pays for a date period. By default it starts at the first unpaid day (= payment date when the buyer is on time) and covers as many whole days/weeks/months as the money buys; the leftover sits on the next day/week/month as a partial and is used by the next payment of the same type. Dates can be changed by hand.
+- "Paid up to" = first day not fully paid. Late = that day is before today.
 - Deals in AMD or USD; payments in AMD or USD, converted at the IDBank rate (manual in step 1, automatic in step 2).
 
 All rules live in `src/calc.ts` and are covered by `src/calc.test.ts` (the Corolla example).
