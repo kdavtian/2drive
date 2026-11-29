@@ -119,3 +119,32 @@ describe('currency + dates', () => {
 })
 
 const r = (n: number) => Math.round(n * 100) / 100
+
+import { ledger, shortMoney } from './calc'
+describe('plan vs actual ledger', () => {
+  const pays = (list: [PayKind, number, number][]) => list.map(([kind, amount, days]) => ({
+    paid_on: '2026-01-01', kind, periods: 1, amount, currency: 'AMD' as const, amount_deal: amount, principal: 0, income: 0, days_covered: days,
+  }))
+  it('on day 40 with down + 1 month paid: plan 560,000, paid 470,000, behind 90,000', () => {
+    const l = ledger(corolla, pays([['down', 200000, 0], ['month', 270000, 30]]), '2026-02-09') // day 40
+    expect(l.planToDate).toBe(560000) // 200,000 + 40 x 9,000
+    expect(l.paidToDate).toBe(470000)
+    expect(l.diffToDate).toBe(-90000)
+    expect(l.months[0].paid).toBe(270000)
+    expect(l.months[0].diff).toBe(0)
+    expect(l.months[1].diff).toBe(-90000) // 10 unpaid days x 9,000 (incl. today)
+    expect(l.months[1].days[0].state).toBe('late')
+    expect(l.months[1].days[9].state).toBe('today')
+    expect(l.daysPaid).toBe(30)
+  })
+  it('weekly payment shows + per day versus the monthly plan', () => {
+    const l = ledger(corolla, pays([['week', 67000, 7]]), '2026-01-03')
+    expect(l.months[0].days[0].diff).toBe(571.43) // 67,000/7 - 9,000
+    expect(l.months[0].days[7].state).toBe('future')
+  })
+  it('short money', () => {
+    expect(shortMoney(-9000)).toBe('−9k')
+    expect(shortMoney(571.43)).toBe('+571')
+    expect(shortMoney(270000)).toBe('+270k')
+  })
+})

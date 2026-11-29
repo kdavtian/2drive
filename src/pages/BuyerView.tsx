@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadBuyerView, BuyerViewData } from '../supabase'
-import { summarize, schedule, money } from '../calc'
+import { summarize, ledger, money } from '../calc'
 import { useLang } from '../i18n'
 import { LangSwitch } from '../App'
 import { StatusBadge, Progress, fmtDate } from '../components/ui'
-import { OwedCard, ScheduleTable } from './DealPage'
+import { OwedCard } from './DealPage'
+import { ScheduleView } from '../components/Schedule'
 
 export default function BuyerView({ token }: { token: string }) {
   const [t, lang] = useLang()
@@ -14,7 +15,7 @@ export default function BuyerView({ token }: { token: string }) {
   useEffect(() => { loadBuyerView(token).then(setV).catch(e => setErr(e.message)) }, [token])
 
   const s = useMemo(() => (v ? summarize(v.deal, v.payments, v.penalties) : null), [v])
-  const sch = useMemo(() => (v && s ? schedule(v.deal, s.daysCovered) : []), [v, s])
+  const led = useMemo(() => (v ? ledger(v.deal, v.payments) : null), [v])
 
   const bar = (
     <header className="bar">
@@ -68,7 +69,7 @@ export default function BuyerView({ token }: { token: string }) {
           </div>
         </section>
 
-        <ScheduleTable rows={sch} cur={cur} />
+        {led && <ScheduleView l={led} cur={cur} />}
 
         <h3 style={{ fontSize: 16 }}>{t.history}</h3>
         <div className="list">

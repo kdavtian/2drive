@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { sb, loadDeal, Deal, newToken } from '../supabase'
-import { summarize, schedule, splitPayment, suggestedAmount, toDealCurrency, money, todayISO, PayKind, Currency, Summary, cheapestCatchUp } from '../calc'
+import { summarize, ledger, splitPayment, suggestedAmount, toDealCurrency, money, todayISO, PayKind, Currency, Summary, cheapestCatchUp } from '../calc'
 import { useLang } from '../i18n'
-import { TopBar, StatusBadge, Progress, Sheet, DeleteBtn, fmtDate, fmtShort, telHref, waHref } from '../components/ui'
+import { ScheduleView } from '../components/Schedule'
+import { TopBar, StatusBadge, Progress, Sheet, DeleteBtn, fmtDate, telHref, waHref } from '../components/ui'
 import { go } from '../App'
 
 type Tab = 'pay' | 'pen' | 'sch' | 'info'
@@ -20,7 +21,7 @@ export default function DealPage({ id }: { id: string }) {
   useEffect(() => { reload() }, [reload])
 
   const s = useMemo(() => (d ? summarize(d, d.payments, d.penalties) : null), [d])
-  const sch = useMemo(() => (d && s ? schedule(d, s.daysCovered) : []), [d, s])
+  const led = useMemo(() => (d ? ledger(d, d.payments) : null), [d])
 
   if (err) return <><TopBar back="" /><main className="page"><div className="errbox">{err}</div></main></>
   if (!d || !s) return <><TopBar back="" /><main className="page mute">{t.loading}</main></>
@@ -117,7 +118,7 @@ export default function DealPage({ id }: { id: string }) {
           </div>
         )}
 
-        {tab === 'sch' && <ScheduleTable rows={sch} cur={cur} />}
+        {tab === 'sch' && led && <ScheduleView l={led} cur={cur} />}
 
         {tab === 'info' && (
           <section className="card stack">
@@ -164,30 +165,6 @@ export function OwedCard({ d, s }: { d: Pick<Deal, 'currency' | 'day_price' | 'w
       </>}
       {s.penaltiesDue > 0 && <div style={{ marginTop: 6 }}>{t.penaltiesDue}: <b className="num">{money(s.penaltiesDue, cur)}</b></div>}
     </section>
-  )
-}
-
-export function ScheduleTable({ rows, cur }: { rows: ReturnType<typeof schedule>; cur: Currency }) {
-  const [t] = useLang()
-  const color: Record<string, string> = { paid: 'var(--ok)', partial: 'var(--warn)', due: 'var(--warn)', late: 'var(--bad)', future: 'var(--line)' }
-  const firstOpen = rows.findIndex(r => r.state !== 'paid')
-  return (
-    <div className="list" style={{ overflowX: 'auto' }}>
-      <table className="sch">
-        <colgroup><col className="c1" /><col className="c2" /><col className="c3" /><col className="c4" /></colgroup>
-        <thead><tr><th>{t.month}</th><th>{t.period}</th><th className="n">{t.leftAfter}</th><th></th></tr></thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={r.n} className={i === firstOpen ? 'cur' : ''}>
-              <td className="num">{r.n}</td>
-              <td className="num">{fmtShort(r.from)}</td>
-              <td className="n num">{money(r.principalAfter, cur)}</td>
-              <td><span className="dot" style={{ background: color[r.state] }} />{(t as any)['st_' + r.state]}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   )
 }
 

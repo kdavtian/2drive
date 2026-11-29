@@ -206,3 +206,88 @@ export function cheapestCatchUp(s: Summary): number {
   const opts = [s.catchUp.day, s.catchUp.week, s.catchUp.month].filter(v => v > 0)
   return opts.length ? Math.min(...opts) : 0
 }
+
+// ---- Plan vs actual (display only; does not change the money rules) ----
+
+/** Planned money per day: monthly price / 30 (or the daily price if there is no monthly price). */
+export const dayRate = (d: DealTerms) => (num(d.month_price) > 0 ? num(d.month_price) / 30 : num(d.day_price))
+
+export interface DayCell {
+  i: number // day index from start (0-based)
+  date: string
+  plan: number // should be collected for this day
+  paid: number // collected for this day (payment spread over the days it covers)
+  diff: number // paid - plan for covered days, -plan for past unpaid days, 0 for future
+  state: 'paid' | 'today' | 'late' | 'future'
+}
+
+export interface MonthLedger extends PeriodRow {
+  plan: number
+  paid: number
+  diff: number // paid - plan (only counts days up to today, so future months show 0)
+  days: DayCell[]
+}
+
+export interface Ledger {
+  months: MonthLedger[]
+  planToDate: number // down payment + plan for every day from start up to and including today
+  paidToDate: number // all money received except penalties
+  diffToDate: number // + ahead / - behind
+  downPlan: number
+  downPaid: number
+  daysPaid: number
+  daysLeft: number
+}
+
+export function ledger(d: DealTerms, pays: PaymentRow[], today = todayISO()): Ledger {
+  const rate = dayRate(d)
+  const sum = summarize(d, pays, [], today)
+  const periods = schedule(d, sum.daysCovered, today)
+  const totalDays = periods.length * 30
+  // spread each day/week/month payment over the days it covers, in order
+  const perDay = new Array<number>(Math.max(totalDays, sum.daysCovered)).fill(0)
+  let cursor = 0
+  for (const p of pays) {
+    const days = num(p.days_covered)
+    if (!days) continue
+    const each = num(p.amount_deal) / days
+    for (let k = 0; k < days; k++) perDay[cursor + k] = (perDay[cursor + k] || 0) + each
+    cursor += days
+  }
+  const elapsed = Math.max(0, Math.min(totalDays, daysBetween(d.start_date, today) + 1)) // days up to and incl. today
+  const months: MonthLedger[] = periods.map(per => {
+    const days: DayCell[] = []
+    for (let k = 0; k < 30; k++) {
+      const i = (per.n - 1) * 30 + k
+      const date = addDays(d.start_date, i)
+      const covered = i < sum.daysCovered
+      const paid = r2(perDay[i] || 0)
+      let state: DayCell['state']
+      if (covered) state = 'paid'
+      else if (date < today) state = 'late'
+      else if (date === today) state = 'today'
+      else state = 'future'
+      const diff = covered ? r2(paid - rate) : state === 'late' || state === 'today' ? -r2(rate) : 0
+      days.push({ i, date, plan: r2(rate), paid, diff, state })
+    }
+    const plan = r2(rate * 30)
+    const paid = r2(days.reduce((a, c) => a + c.paid, 0))
+    const diff = r2(days.reduce((a, c) => a + c.diff, 0))
+    return { ...per, plan, paid, diff, days }
+  })
+  const downPlan = num(d.down_payment)
+  const downPaid = r2(pays.filter(p => p.kind === 'down').reduce((a, p) => a + num(p.amount_deal), 0))
+  const planToDate = r2(downPlan + rate * elapsed)
+  const paidToDate = r2(pays.filter(p => p.kind !== 'penalty').reduce((a, p) => a + num(p.amount_deal), 0))
+  return {
+    months, planToDate, paidToDate, diffToDate: r2(paidToDate - planToDate), downPlan, downPaid,
+    daysPaid: Math.min(sum.daysCovered, totalDays), daysLeft: Math.max(0, totalDays - sum.daysCovered),
+  }
+}
+
+/** Short money for tight cells: 9,000 -> 9k, 571 -> 571, 1,250,000 -> 1.25M */
+export const shortMoney = (n: number) => {
+  const a = Math.abs(Math.round(n))
+  const s = a >= 1e6 ? +(a / 1e6).toFixed(2) + 'M' : a >= 10000 ? Math.round(a / 1000) + 'k' : a >= 1000 ? +(a / 1000).toFixed(1) + 'k' : String(a)
+  return (n < 0 ? '−' : n > 0 ? '+' : '') + s
+}

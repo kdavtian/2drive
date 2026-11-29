@@ -152,3 +152,37 @@ table.sch tr.cur td { background: #fff7fa; }
   .page { padding: 0; }
   .card, .list, .hero { break-inside: avoid; }
 }
+
+/* plan vs actual */
+.ledger-top .lt-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ledger-top .lt-row span { color: var(--mute); }
+.ledger-top .lt-diff { border-bottom: 0; font-size: 18px; }
+.pos { color: var(--ok); }
+.neg { color: var(--bad); }
+.lt-diff.pos b, .lt-diff.neg b { font-size: 20px; }
+table.ledger col.l1 { width: 13% } table.ledger col.l2 { width: 25% } table.ledger col.l3 { width: 20% } table.ledger col.l4 { width: 20% } table.ledger col.l5 { width: 22% }
+table.ledger td, table.ledger th { padding: 10px 6px; }
+table.ledger td:last-child { font-size: 14px; font-weight: 700; }
+table.ledger tr.mrow { cursor: pointer; }
+table.ledger tr.mrow td:first-child { border-left: 4px solid transparent; }
+table.ledger tr.s-paid td:first-child { border-left-color: var(--ok); }
+table.ledger tr.s-partial td:first-child, table.ledger tr.s-due td:first-child { border-left-color: var(--warn); }
+table.ledger tr.s-late td:first-child { border-left-color: var(--bad); }
+table.ledger tr.open td { background: #f6f8fd; }
+table.ledger tr.down td { color: var(--mute); }
+.chev { display: inline-block; width: 12px; color: var(--mute); font-size: 11px; }
+tr.days-row td { background: #f6f8fd; padding: 8px 8px 12px; }
+.daygrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.dc { border-radius: 8px; padding: 5px 3px; text-align: center; line-height: 1.15; background: #fff; border: 1px solid var(--line); }
+.dc .dd { display: block; font-size: 11px; color: var(--mute); }
+.dc .dv { display: block; font-size: 12px; font-weight: 700; min-height: 14px; }
+.dc.d-paid { background: var(--okbg); border-color: #bfe6d1; }
+.dc.d-paid .dv { color: var(--ok); }
+.dc.d-late { background: var(--badbg); border-color: #f6bfd2; }
+.dc.d-late .dv { color: var(--bad); }
+.dc.d-today { background: var(--warnbg); border: 2px solid var(--warn); }
+.dc.d-today .dv { color: var(--warn); }
+.legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; color: var(--mute); }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 1px solid var(--line); }
+.legend i.d-paid { background: var(--okbg); } .legend i.d-late { background: var(--badbg); } .legend i.d-today { background: var(--warnbg); border-color: var(--warn); } .legend i.d-future { background: #fff; }
+.ledger-top .lt-row span { flex: 1; } .ledger-top .lt-row b { flex: none; text-align: right; }

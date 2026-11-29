@@ -130,6 +130,15 @@ const en = {
   back: 'Back',
   fxNeeded: 'Enter the exchange rate',
   income_word: 'income',
+  planToDate: 'Should be collected by today',
+  collected: 'Collected',
+  difference: 'Difference',
+  planCol: 'Plan',
+  paidCol: 'Paid',
+  daysPaidLeft: (a: number, b: number) => `${a} days paid · ${b} days left`,
+  tapMonth: 'Tap a month to see every day',
+  d_paid: 'Paid', d_late: 'Unpaid', d_today: 'Today', d_future: 'Upcoming',
+  perDay: (x: string) => `Plan per day: ${x}`,
 }
 
 type Dict = typeof en
@@ -262,6 +271,15 @@ const hy: Dict = {
   back: 'Հետ',
   fxNeeded: 'Մուտքագրեք փոխարժեքը',
   income_word: 'եկամուտ',
+  planToDate: 'Այսօր պետք է հավաքված լինի',
+  collected: 'Հավաքված է',
+  difference: 'Տարբերություն',
+  planCol: 'Պլան',
+  paidCol: 'Վճարված',
+  daysPaidLeft: (a: number, b: number) => `Վճարված է ${a} օր · մնաց ${b} օր`,
+  tapMonth: 'Սեղմեք ամսվա վրա՝ ամեն օրը տեսնելու համար',
+  d_paid: 'Վճարված', d_late: 'Չվճարված', d_today: 'Այսօր', d_future: 'Առաջիկա',
+  perDay: (x: string) => `Պլան օրական՝ ${x}`,
 }
 
 const dicts: Record<Lang, Dict> = { en, hy }
