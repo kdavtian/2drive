@@ -7,7 +7,7 @@ import { go } from '../App'
 
 type Tab = 'pay' | 'pen' | 'sch' | 'info'
 
-export const buyerUrl = (token: string) => `${location.origin}/#/d/${token}`
+export const buyerUrl = (token: string) => `${location.origin}${location.pathname}#/d/${token}`
 
 export default function DealPage({ id }: { id: string }) {
   const [t, lang] = useLang()

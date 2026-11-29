@@ -18,7 +18,7 @@ export default function Login() {
     const em = email.trim().toLowerCase()
     const res = mode === 'in'
       ? await sb.auth.signInWithPassword({ email: em, password: pw })
-      : await sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin } })
+      : await sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin + location.pathname } })
     setBusy(false)
     if (res.error) setErr(res.error.message)
     else if (mode === 'up' && !res.data.session) setInfo(t.checkEmail)
