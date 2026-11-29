@@ -3,10 +3,11 @@ import { sb, loadDeal, Deal, newToken } from '../supabase'
 import { addDays, summarize, ledger, splitPayment, planPeriod, daysBetween, suggestedAmount, toDealCurrency, money, todayISO, PayKind, Currency, Summary, cheapestCatchUp } from '../calc'
 import { useLang } from '../i18n'
 import { ScheduleView } from '../components/Schedule'
+import { ExpensesTab } from '../components/Expenses'
 import { TopBar, StatusBadge, Progress, Sheet, DeleteBtn, fmtDate, fmtShort, telHref, waHref } from '../components/ui'
 import { go } from '../App'
 
-type Tab = 'pay' | 'pen' | 'sch' | 'info'
+type Tab = 'pay' | 'pen' | 'sch' | 'exp' | 'info'
 
 export const buyerUrl = (token: string) => `${location.origin}${location.pathname}#/d/${token}`
 
@@ -75,7 +76,7 @@ export default function DealPage({ id }: { id: string }) {
         </section>
 
         <div className="tabs" role="tablist">
-          {([['pay', t.payments], ['pen', t.penalties], ['sch', t.scheduleTab], ['info', t.info]] as [Tab, string][]).map(([k, l]) => (
+          {([['pay', t.payments], ['sch', t.scheduleTab], ['exp', t.expenses], ['pen', t.penalties], ['info', t.info]] as [Tab, string][]).map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
           ))}
         </div>
@@ -120,6 +121,8 @@ export default function DealPage({ id }: { id: string }) {
         )}
 
         {tab === 'sch' && led && <ScheduleView l={led} cur={cur} />}
+
+        {tab === 'exp' && <ExpensesTab d={d} onChanged={reload} onError={setErr} />}
 
         {tab === 'info' && (
           <section className="card stack">

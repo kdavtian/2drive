@@ -30,6 +30,7 @@ npm run build
 
 ## Roadmap
 1. ✅ Core: deals, payments (mixed), penalties, paid-up-to, remaining buyout, schedule, buyer link hy/en
-2. Expenses (insurance, guyqahark, KASKO, maintenance with who-paid + %), IDBank auto rate, profit per car, XIRR annual %, dashboard
-3. Early buyout quote, Excel import/export, insurance/KASKO expiry reminders, PDF statement
-4. Telegram bot reminders, receipt photos
+2. ✅ Expenses per car (insurance, guyqahark, KASKO, maintenance with who-paid + my %, charge-to-buyer, settled), profit per car (so far + expected at end)
+3. IDBank auto rate, XIRR annual %, business dashboard
+4. Early buyout quote, Excel import/export, insurance/KASKO expiry reminders, PDF statement
+5. Telegram bot reminders, receipt photos

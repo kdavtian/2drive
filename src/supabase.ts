@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import type { DealTerms, PaymentRow, PenaltyRow, Currency, PayKind } from './calc'
+import type { DealTerms, PaymentRow, PenaltyRow, Currency, PayKind, ExpenseRow } from './calc'
 
 // Public (publishable) key: safe in the browser. Data is protected by row-level security.
 const URL = import.meta.env.VITE_SUPABASE_URL || 'https://htpmnhqaoinoqazvnipy.supabase.co'
@@ -11,7 +11,9 @@ export interface Car {
   id: string; model: string; year: number | null; plate: string | null; vin: string | null; color: string | null
   purchase_price: number | null; purchase_currency: Currency; purchase_date: string | null
   seller_name: string | null; seller_phone: string | null; notes: string | null; status: string
+  expenses?: Expense[]
 }
+export interface Expense extends ExpenseRow { id: string; car_id: string; deal_id: string | null; note: string | null; settled_on: string | null; created_at: string }
 export interface Buyer { id: string; name: string; phone: string | null; phone2: string | null; notes: string | null }
 export interface Payment extends PaymentRow { id: string; deal_id: string; fx_rate: number | null; note: string | null; created_at: string; kind: PayKind }
 export interface Penalty extends PenaltyRow { id: string; deal_id: string; waived_on: string | null; created_at: string }
@@ -21,11 +23,12 @@ export interface Deal extends DealTerms {
   car: Car; buyer: Buyer; payments: Payment[]; penalties: Penalty[]
 }
 
-const FULL = '*, car:td_cars(*), buyer:td_buyers(*), payments:td_payments(*), penalties:td_penalties(*)'
+const FULL = '*, car:td_cars(*, expenses:td_expenses(*)), buyer:td_buyers(*), payments:td_payments(*), penalties:td_penalties(*)'
 
 const sortKids = (d: Deal) => {
   d.payments.sort((a, b) => (a.paid_on + a.created_at).localeCompare(b.paid_on + b.created_at))
   d.penalties.sort((a, b) => a.imposed_on.localeCompare(b.imposed_on))
+  d.car.expenses = (d.car.expenses ?? []).sort((a, b) => (b.spent_on + b.created_at).localeCompare(a.spent_on + a.created_at))
   return d
 }
 

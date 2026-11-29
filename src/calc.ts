@@ -392,3 +392,63 @@ export const shortMoney = (n: number) => {
   const s = a >= 1e6 ? +(a / 1e6).toFixed(2) + 'M' : a >= 10000 ? Math.round(a / 1000) + 'k' : a >= 1000 ? +(a / 1000).toFixed(1) + 'k' : String(a)
   return (n < 0 ? '−' : n > 0 ? '+' : '') + s
 }
+
+// ---- Expenses + profit ----
+
+export type ExpenseKind = 'insurance' | 'guyqahark' | 'kasko' | 'maintenance' | 'repair' | 'registration' | 'purchase_extra' | 'fine' | 'other'
+
+export interface ExpenseRow {
+  spent_on: string
+  kind: ExpenseKind
+  amount: number
+  currency: Currency
+  fx_rate: number | null
+  paid_by: 'me' | 'buyer'
+  my_pct: number
+  charge_to_buyer: boolean
+  settled: boolean
+  valid_until?: string | null
+}
+
+/** Split one expense between owner and buyer (amounts in the deal currency). */
+export function expenseSplit(e: ExpenseRow, dealCur: Currency) {
+  let amount: number
+  try { amount = toDealCurrency(num(e.amount), e.currency, dealCur, e.fx_rate) } catch { amount = num(e.amount) }
+  const mine = e.charge_to_buyer ? 0 : r2((amount * num(e.my_pct)) / 100)
+  const buyers = r2(amount - mine)
+  const buyerOwes = e.paid_by === 'me' && !e.settled ? buyers : 0
+  const iOwe = e.paid_by === 'buyer' && !e.settled ? mine : 0
+  return { amount, mine, buyers, buyerOwes, iOwe }
+}
+
+export interface Profit {
+  received: number // all money from the buyer (payments + penalties)
+  carCost: number | null // purchase price in deal currency (null if it can't be converted)
+  myExpenses: number
+  expensesTotal: number
+  buyerOwes: number
+  iOwe: number
+  netSoFar: number | null
+  expectedAtEnd: number | null // if the buyer pays the plan to the end
+  roiSoFar: number | null // net so far / car cost
+}
+
+export function profit(d: DealTerms, pays: PaymentRow[], exps: ExpenseRow[], purchase: { price: number | null; currency: Currency }): Profit {
+  const received = r2(pays.reduce((a, p) => a + num(p.amount_deal), 0))
+  const sp = exps.map(e => expenseSplit(e, d.currency))
+  const myExpenses = r2(sp.reduce((a, x) => a + x.mine, 0))
+  const expensesTotal = r2(sp.reduce((a, x) => a + x.amount, 0))
+  const buyerOwes = r2(sp.reduce((a, x) => a + x.buyerOwes, 0))
+  const iOwe = r2(sp.reduce((a, x) => a + x.iOwe, 0))
+  const carCost = purchase.price == null ? null : purchase.currency === d.currency ? num(purchase.price) : null
+  const s = summarize(d, pays, [])
+  const planned = num(d.down_payment) + num(d.month_price) * s.totalMonths
+  const nonPenalty = pays.filter(p => p.kind !== 'penalty').reduce((a, p) => a + num(p.amount_deal), 0)
+  const stillToCome = s.status === 'done' ? 0 : Math.max(0, planned - nonPenalty)
+  const netSoFar = carCost == null ? null : r2(received - carCost - myExpenses)
+  return {
+    received, carCost, myExpenses, expensesTotal, buyerOwes, iOwe, netSoFar,
+    expectedAtEnd: carCost == null ? null : r2(received + stillToCome - carCost - myExpenses),
+    roiSoFar: carCost ? r2(((received - carCost - myExpenses) / carCost) * 100) : null,
+  }
+}

@@ -196,3 +196,30 @@ describe('payment periods + partial remainder', () => {
     expect(dayMap(deal, l).firstGap).toBe(0) // 1-4 Feb still unpaid
   })
 })
+
+import { expenseSplit, profit, ExpenseRow } from './calc'
+describe('expenses', () => {
+  const e = (x: Partial<ExpenseRow>): ExpenseRow => ({ spent_on: '2026-03-01', kind: 'maintenance', amount: 100000, currency: 'AMD', fx_rate: null, paid_by: 'me', my_pct: 30, charge_to_buyer: false, settled: false, ...x })
+  it('maintenance 100,000, I cover 30% and paid the workshop -> buyer owes me 70,000', () => {
+    expect(expenseSplit(e({}), 'AMD')).toEqual({ amount: 100000, mine: 30000, buyers: 70000, buyerOwes: 70000, iOwe: 0 })
+  })
+  it('buyer paid the workshop -> I owe him my 30%', () => {
+    expect(expenseSplit(e({ paid_by: 'buyer' }), 'AMD')).toMatchObject({ mine: 30000, iOwe: 30000, buyerOwes: 0 })
+  })
+  it('insurance charged to buyer -> my cost 0, buyer owes all; settled clears it', () => {
+    expect(expenseSplit(e({ kind: 'insurance', my_pct: 100, charge_to_buyer: true }), 'AMD')).toMatchObject({ mine: 0, buyerOwes: 100000 })
+    expect(expenseSplit(e({ kind: 'insurance', my_pct: 100, charge_to_buyer: true, settled: true }), 'AMD')).toMatchObject({ buyerOwes: 0 })
+  })
+  it('USD expense converted to AMD deal', () => {
+    expect(expenseSplit(e({ amount: 200, currency: 'USD', fx_rate: 390, my_pct: 100 }), 'AMD').mine).toBe(78000)
+  })
+  it('profit: received - car cost - my expenses; expected uses the rest of the plan', () => {
+    const pays: PaymentRow[] = [
+      { paid_on: '2026-01-01', kind: 'down', periods: 1, amount: 200000, currency: 'AMD', amount_deal: 200000, principal: 200000, income: 0, days_covered: 0 },
+      { paid_on: '2026-01-01', kind: 'month', periods: 1, amount: 270000, currency: 'AMD', amount_deal: 270000, principal: 130000, income: 140000, days_covered: 30 },
+    ]
+    const p = profit(corolla, pays, [e({ kind: 'insurance', amount: 150000, my_pct: 100 })], { price: 3400000, currency: 'AMD' })
+    expect(p.netSoFar).toBe(470000 - 3400000 - 150000)
+    expect(p.expectedAtEnd).toBe(8300000 - 3400000 - 150000) // down + 30 x 270,000
+  })
+})
